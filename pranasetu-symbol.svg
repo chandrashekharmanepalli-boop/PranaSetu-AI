@@ -1,8 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none">
-  <rect x="2" y="2" width="92" height="92" rx="26" fill="#FCFEFD"/>
-  <path d="M2 30C2 14.536 14.536 2 30 2h36c15.464 0 28 12.536 28 28" stroke="#C9E4E1" stroke-width="4"/>
-  <path d="M22 70c12.5 0 17.2-16.6 25.8-30.2C54.7 26.7 62 70 74 70" stroke="#075476" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M48 38 39 22m9 16 9-16" stroke="#FF5961" stroke-width="5" stroke-linecap="round"/>
-  <circle cx="48" cy="18" r="8" fill="#075476"/>
-  <circle cx="48" cy="18" r="3" fill="#FF5961"/>
+  <!-- Rounded square background with gradient -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="96" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0A6E8A"/>
+      <stop offset="100%" stop-color="#064A5E"/>
+    </linearGradient>
+    <linearGradient id="pulse" x1="10" y1="48" x2="86" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF5961"/>
+      <stop offset="50%" stop-color="#FF7B82"/>
+      <stop offset="100%" stop-color="#FF5961"/>
+    </linearGradient>
+  </defs>
+  <!-- Shield / rounded rect base -->
+  <rect x="4" y="4" width="88" height="88" rx="22" fill="url(#bg)"/>
+  <!-- Subtle inner glow ring -->
+  <rect x="8" y="8" width="80" height="80" rx="18" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1.5"/>
+  <!-- Medical cross at top center -->
+  <rect x="43" y="16" width="10" height="24" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+  <rect x="36" y="23" width="24" height="10" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+  <!-- Heartbeat / pulse line — the "Bridge of Life" -->
+  <polyline
+    points="12,58 28,58 34,58 38,44 44,72 50,38 56,68 60,52 64,58 84,58"
+    fill="none"
+    stroke="url(#pulse)"
+    stroke-width="5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Small location dot below pulse -->
+  <circle cx="48" cy="80" r="4" fill="#FF5961"/>
+  <circle cx="48" cy="80" r="2" fill="#ffffff"/>
 </svg>
