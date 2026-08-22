@@ -7,9 +7,8 @@ export default function ReceiverConsole() {
   const [emergencies, setEmergencies] = useState([])
   const [selectedEmergency, setSelectedEmergency] = useState(null)
   const [connected, setConnected] = useState(false)
+  const [darkTheme, setDarkTheme] = useState(false)
   const mapRef = useRef(null)
-  const mapInstanceRef = useRef(null)
-  const markersRef = useRef([])
 
   useEffect(() => {
     const socket = io('http://localhost:8787')
@@ -33,7 +32,7 @@ export default function ReceiverConsole() {
       if (Notification.permission === 'granted') {
         const title = `🚨 NEW ALERT: ${emg.priority} PRIORITY`
         const body = `${emg.type}\nLocation: ${emg.location?.lat?.toFixed(4) || 'Unknown'}, ${emg.location?.lng?.toFixed(4) || 'Unknown'}`
-        new Notification(title, { body, icon: '/pranasetu/pranasetu-symbol.svg' })
+        new Notification(title, { body, icon: import.meta.env.BASE_URL + 'pranasetu-symbol.svg' })
       }
     })
     
@@ -48,7 +47,30 @@ export default function ReceiverConsole() {
     }
 
     return () => socket.disconnect()
-  }, []) // empty dep to only bind socket once
+  }, [])
+
+  useEffect(() => {
+    try {
+      const pastStr = localStorage.getItem('pranasetu-incidents')
+      if (pastStr) {
+        const pastArr = JSON.parse(pastStr)
+        if (Array.isArray(pastArr) && pastArr.length > 0) {
+          const pastEmgs = pastArr.map((inc, idx) => ({
+            id: `INCIDENT-HISTORY-${idx + 1}`,
+            priority: inc.urgency === 'CRITICAL' || inc.urgency === 'HIGH' ? inc.urgency : 'MODERATE',
+            type: inc.emergencyType || 'Safety Alert',
+            language: inc.language || 'en',
+            userMessage: inc.incident || 'User triggered safety flow.',
+            timestamp: typeof inc.time === 'string' ? inc.time : new Date().toISOString(),
+            location: { lat: 18.5204 + (Math.random() * 0.05), lng: 73.8567 + (Math.random() * 0.05) },
+            hospital: { name: 'City Relief Hospital', address: 'Central Pune', lat: 18.5262, lng: 73.8521, distance: 2.1, eta: 7 }
+          }))
+          setEmergencies(prev => prev.length === 0 ? pastEmgs : prev)
+          setSelectedEmergency(prev => prev ? prev : pastEmgs[0])
+        }
+      }
+    } catch(e) { console.error(e) }
+  }, []) // Load past incidents on mount
 
   useEffect(() => {
     if (!mapRef.current) return
@@ -56,31 +78,21 @@ export default function ReceiverConsole() {
     const lat = selectedEmergency?.location?.lat || 18.5262
     const lng = selectedEmergency?.location?.lng || 73.8521
     
-    if (!mapInstanceRef.current) {
-      mapInstanceRef.current = L.map(mapRef.current, { zoomControl: false }).setView([lat, lng], 13)
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; OpenStreetMap'
-      }).addTo(mapInstanceRef.current)
-      L.control.zoom({ position: 'topleft' }).addTo(mapInstanceRef.current)
-    } else {
-      mapInstanceRef.current.setView([lat, lng], 13)
-    }
-
-    markersRef.current.forEach(m => mapInstanceRef.current.removeLayer(m))
-    markersRef.current = []
+    const map = L.map(mapRef.current, { zoomControl: false }).setView([lat, lng], 13)
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(map)
+    L.control.zoom({ position: 'topleft' }).addTo(map)
 
     if (selectedEmergency) {
-      // Incident Marker
       const incidentIcon = L.divIcon({
         html: `<div style="background:#ff3b30;color:white;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:bold;border:3px solid white;box-shadow:0 4px 10px rgba(0,0,0,0.3)">!</div>`,
         className: '',
         iconSize: [32, 32],
         iconAnchor: [16, 16]
       })
-      const incidentMarker = L.marker([lat, lng], { icon: incidentIcon }).addTo(mapInstanceRef.current)
-      markersRef.current.push(incidentMarker)
+      L.marker([lat, lng], { icon: incidentIcon }).addTo(map)
 
-      // Hospital Marker
       if (selectedEmergency.hospital?.lat) {
         const hLat = selectedEmergency.hospital.lat
         const hLng = selectedEmergency.hospital.lng
@@ -90,15 +102,22 @@ export default function ReceiverConsole() {
           iconSize: [32, 32],
           iconAnchor: [16, 16]
         })
-        const hospitalMarker = L.marker([hLat, hLng], { icon: hospitalIcon }).addTo(mapInstanceRef.current)
-        markersRef.current.push(hospitalMarker)
+        L.marker([hLat, hLng], { icon: hospitalIcon }).addTo(map)
 
-        // Draw a simulated route line
         const latlngs = [[lat, lng], [hLat, hLng]]
-        const polyline = L.polyline(latlngs, { color: '#075476', weight: 4, opacity: 0.6, dashArray: '8, 8' }).addTo(mapInstanceRef.current)
-        markersRef.current.push(polyline)
-        mapInstanceRef.current.fitBounds(polyline.getBounds(), { padding: [40, 40] })
+        const polyline = L.polyline(latlngs, { color: '#075476', weight: 4, opacity: 0.6, dashArray: '8, 8' }).addTo(map)
+        map.fitBounds(polyline.getBounds(), { padding: [40, 40] })
       }
+    }
+    
+    const resizeObserver = new ResizeObserver(() => {
+        map.invalidateSize();
+    });
+    resizeObserver.observe(mapRef.current);
+
+    return () => {
+      resizeObserver.disconnect();
+      map.remove()
     }
   }, [selectedEmergency])
 
@@ -126,10 +145,10 @@ export default function ReceiverConsole() {
   }
 
   return (
-    <div className="receiver-console-app">
+    <div className={`receiver-console-app ${darkTheme ? 'dark' : ''}`}>
       <header className="rc-header">
         <div className="rc-brand">
-          <img src="/pranasetu/pranasetu-symbol.svg" alt="PranaSetu" width="36" />
+          <img src={import.meta.env.BASE_URL + 'pranasetu-symbol.svg'} alt="PranaSetu" width="36" />
           <div className="rc-brand-text">
             <strong>PranaSetu</strong>
             <span>BRIDGE OF LIFE</span>
@@ -145,18 +164,18 @@ export default function ReceiverConsole() {
             Demo response network
           </div>
           <div className="rc-tab-group">
-            <button onClick={() => window.location.href = window.location.pathname.replace('/pranasetu/receiver', '/pranasetu/')}>Sender app</button>
+            <button onClick={() => window.location.href = import.meta.env.BASE_URL}>Sender app</button>
             <button className="active">Dispatch desk</button>
           </div>
-          <button className="rc-theme-btn">
-            <span className="icon">◐</span> Dark
+          <button className="rc-theme-btn" onClick={() => setDarkTheme(!darkTheme)}>
+            <span className="icon">{darkTheme ? '☼' : '◐'}</span> {darkTheme ? 'Light' : 'Dark'}
           </button>
         </div>
       </header>
 
       <main className="rc-main">
         <div className="rc-hero">
-          <button className="rc-back-btn" onClick={() => window.location.href = window.location.pathname.replace('/pranasetu/receiver', '/pranasetu/')}>← Back</button>
+          <button className="rc-back-btn" onClick={() => window.location.href = import.meta.env.BASE_URL}>← Back</button>
           
           <div className="rc-hero-top">
             <div className="rc-hero-content">
@@ -166,6 +185,17 @@ export default function ReceiverConsole() {
             </div>
             <button className="rc-load-demo" onClick={loadDemoAlert}>Load demo alert</button>
           </div>
+
+          {emergencies.length > 0 && (
+             <div className="rc-history-list" style={{display: 'flex', gap: '10px', overflowX: 'auto', marginBottom: '20px'}}>
+               {emergencies.map(emg => (
+                 <button key={emg.id} onClick={() => setSelectedEmergency(emg)} 
+                         style={{cursor: 'pointer', padding: '8px 16px', borderRadius: '20px', border: emg.id === selectedEmergency?.id ? '2px solid var(--teal)' : '1px solid var(--border)', background: 'var(--panel)', color: 'var(--text)', whiteSpace: 'nowrap'}}>
+                   {emg.type} - {new Date(emg.timestamp).toLocaleTimeString([], {timeStyle: 'short'})}
+                 </button>
+               ))}
+             </div>
+          )}
 
           {!selectedEmergency ? (
              <div className="rc-empty-state">No active tracking selected.</div>
@@ -282,6 +312,30 @@ export default function ReceiverConsole() {
           background: var(--bg);
           font-family: 'Segoe UI', -apple-system, sans-serif;
           color: var(--text);
+        }
+
+        .receiver-console-app.dark {
+          --bg: #09131a;
+          --panel: #11212a;
+          --border: #1a3240;
+          --text: #d8e6eb;
+          --muted: #6f8993;
+          --teal: #43a687;
+          --teal-hover: #57c6c0;
+          --red: #ff5961;
+          --red-bg: rgba(255, 89, 97, 0.1);
+        }
+        
+        .receiver-console-app.dark .rc-hero-top h1, 
+        .receiver-console-app.dark .rc-panel-header h2,
+        .receiver-console-app.dark .rc-step-text strong,
+        .receiver-console-app.dark .meta-row strong,
+        .receiver-console-app.dark .rc-crit-text h2 {
+          color: #effaf7;
+        }
+        
+        .receiver-console-app.dark .rc-step-num {
+          background: #1a3240;
         }
 
         .rc-header {

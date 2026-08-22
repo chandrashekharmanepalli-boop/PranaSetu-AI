@@ -1088,7 +1088,7 @@ export default function App() {
   const [sosActive, setSosActive] = useState(false)
   const [sosCountdown, setSosCountdown] = useState(0)
   const [dispatchNotice, setDispatchNotice] = useState('')
-  const [monitoringActive, setMonitoringActive] = useState(false)
+  const [monitoringActive, setMonitoringActive] = useState(true)
   const [crashTested, setCrashTested] = useState(false)
   const [voiceStyle, setVoiceStyle] = useState('Calm guide')
   const [avatarStyle, setAvatarStyle] = useState('Guide')
@@ -1192,6 +1192,24 @@ export default function App() {
     startEmergencySound()
   }
 
+  useEffect(() => {
+    if (notificationState === 'countdown') {
+      notificationTimerRef.current = window.setInterval(() => {
+        setNotificationCountdown((prev) => {
+          if (prev <= 1) {
+            window.clearInterval(notificationTimerRef.current)
+            sendEmergencyNotifications()
+            return 0
+          }
+          return prev - 1
+        })
+      }, 1000)
+    }
+    return () => {
+      if (notificationTimerRef.current) window.clearInterval(notificationTimerRef.current)
+    }
+  }, [notificationState])
+
   const getLiveLocation = () => new Promise((resolve) => {
     if (!navigator.geolocation) {
       resolve(location)
@@ -1222,6 +1240,21 @@ export default function App() {
     }
 
     try {
+      // Broadcast live event to Receiver Console
+      await fetch('/api/emergency', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          priority: 'CRITICAL',
+          emergencyType: 'Crash / Severe Impact',
+          summary: 'Automatic Crash Detection Triggered',
+          language,
+          userMessage: 'Possible crash detected. I need emergency help.',
+          location: liveLocation || null,
+          hospital: facilities[0] || null
+        })
+      })
+
       const response = await fetch('/api/emergency/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
       if (!response.ok) throw new Error('notification failed')
       setNotificationResult('Emergency notification sent successfully to police and hospital.')
@@ -1273,7 +1306,7 @@ export default function App() {
     orientationWindowRef.current = []
 
     const THRESHOLDS = {
-      impactAcceleration: 25, // m/s² combined magnitude
+      impactAcceleration: 15, // m/s² combined magnitude (lowered for easier shake detection)
       orientationChange: 45, // degrees
       timeWindowStr: 500, // keep 500ms of data
       postImpactInactivityDuration: 2000, // ms to check for lack of motion
@@ -1314,10 +1347,8 @@ export default function App() {
       motionWindowRef.current = motionWindowRef.current.filter((m) => now - m.time < 3000) // keep last 3s
 
       if (crashStateRef.current === 'MONITORING' && magnitude > THRESHOLDS.impactAcceleration) {
-        // Strong sudden impact detected
-        crashStateRef.current = 'SUSPICIOUS MOTION DETECTED'
-        possibleImpactTimeRef.current = now
-        inactivityCheckTimerRef.current = window.setTimeout(checkInactivity, THRESHOLDS.postImpactInactivityDuration)
+        // Massive shake detected - instantly active
+        triggerPossibleCrash()
       }
     }
 
@@ -1817,7 +1848,7 @@ export default function App() {
       <div className="welcome-orbit orbit-a" />
       <div className="welcome-orbit orbit-b" />
       <div className="welcome-poster-content">
-        <img src="/pranasetu/pranasetu-symbol.svg" alt="PranaSetu" />
+        <img src={import.meta.env.BASE_URL + 'pranasetu-symbol.svg'} alt="PranaSetu" />
         <p className="welcome-kicker">PRANASETU · BRIDGE OF LIFE</p>
         <h1>Welcome to PranaSetu</h1>
         <p>Speak. Locate. Respond.</p>
@@ -1842,7 +1873,7 @@ export default function App() {
         {notificationToast}
         <header className="dashboard-header">
           <button className="dashboard-brand" onClick={() => { setShowDashboard(false); setShowLanding(true) }} aria-label="Go to PranaSetu home">
-            <span className="landing-brand-mark"><img src="/pranasetu/pranasetu-symbol.svg" alt="" /></span>
+            <span className="landing-brand-mark"><img src={import.meta.env.BASE_URL + 'pranasetu-symbol.svg'} alt="" /></span>
             <span className="landing-brand-copy"><strong>PranaSetu</strong><small>Bridge of life</small></span>
           </button>
           <div className="dashboard-header-right">
@@ -1886,7 +1917,7 @@ export default function App() {
               <span>{crashTested ? siteCopy.ready : siteCopy.pending}</span>
               <div className="dashboard-actions">
                 <button onClick={enableMotionMonitoring}>{siteCopy.motion} <b>↔</b></button>
-                <button onClick={() => setCrashTested(true)}>{siteCopy.crash} <b>↗</b></button>
+                <button onClick={triggerCrashMode}>{siteCopy.crash} <b>↗</b></button>
               </div>
             </article>
           </section>
@@ -1911,7 +1942,7 @@ export default function App() {
         {notificationToast}
         <header className="landing-header">
           <button className="landing-brand" onClick={() => setShowLanding(true)} aria-label="PranaSetu home">
-            <span className="landing-brand-mark"><img src="/pranasetu/pranasetu-symbol.svg" alt="" /></span>
+            <span className="landing-brand-mark"><img src={import.meta.env.BASE_URL + 'pranasetu-symbol.svg'} alt="" /></span>
             <span className="landing-brand-copy"><strong>PranaSetu</strong><small>Bridge of life</small></span>
           </button>
 
@@ -1997,7 +2028,7 @@ export default function App() {
 
       <header className="topbar">
         <div className="brand-area">
-          <div className="brand-mark"><img src="/pranasetu/pranasetu-symbol.svg" alt="" /></div>
+          <div className="brand-mark"><img src={import.meta.env.BASE_URL + 'pranasetu-symbol.svg'} alt="" /></div>
           <div>
             <strong>{currentText.brand}</strong>
             <small>Bridge of life</small>
@@ -2203,7 +2234,7 @@ function MapPanel({ location, facilities, policeStations = [], selectedFacility,
     }).addTo(map)
 
     L.marker([location.lat, location.lng], {
-      icon: L.divIcon({ className: 'pranasetu-map-marker', html: '<img src="/pranasetu/pranasetu-symbol.svg" alt="PranaSetu location" />', iconSize: [42, 42], iconAnchor: [21, 21] }),
+      icon: L.divIcon({ className: 'pranasetu-map-marker', html: `<img src="${import.meta.env.BASE_URL}pranasetu-symbol.svg" alt="PranaSetu location" />`, iconSize: [42, 42], iconAnchor: [21, 21] }),
     }).addTo(map)
 
     facilities.forEach((facility) => {

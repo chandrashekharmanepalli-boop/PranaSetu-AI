@@ -5,7 +5,7 @@ import App from './App.jsx'
 import ReceiverConsole from './ReceiverConsole.jsx'
 
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('/pranasetu/sw.js'))
+  window.addEventListener('load', () => navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js'))
 }
 
 const isReceiver = window.location.pathname.includes('/receiver') || window.location.search.includes('receiver')
